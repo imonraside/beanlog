@@ -231,6 +231,13 @@
 
 <h2 id="-업데이트-내역">🚀 업데이트 내역 (Changelog)</h2>
 
+<h3>v1.3.7</h3>
+<ul>
+    <li><strong>원두 탭 컴포넌트 모듈화 및 안정성 개선:</strong> 원두 관리 화면의 주요 모달과 뷰를 개별 컴포넌트로 분리하여 유지보수성을 높이고, 공유 및 라벨 모달의 뒤로 가기(<code>popstate</code>) 히스토리 연동을 정비했습니다.</li>
+    <li><strong>AI SDK 업그레이드 및 Gemini 3.8 Flash 적용:</strong> 최신 <code>@google/genai</code> SDK로 전환하고 원두 OCR 자동 입력 및 월별 커피 리포트 AI 요약 모델을 <code>gemini-3.8-flash</code>로 업데이트했습니다.</li>
+    <li><strong>AI OCR 파싱 및 데이터 저장 정제 강화:</strong> OCR 추출 결과에 잘못된 날짜, 숫자·단위, 비정상 타입 또는 JSON 형식이 포함되더라도 안전하게 정규화하고 기존 원두 핵심 데이터를 보호하도록 개선했습니다.</li>
+</ul>
+
 <h3>v1.3.6</h3>
 <ul>
     <li><strong>백업 데이터 누락 수정 및 통합 백업 강화:</strong> 백업 진행 시 기물 데이터(<code>gears</code>) 및 로스터리 정보(<code>shops</code>)가 누락되던 버그를 수정하여 완전히 통합된 백업 및 복원을 제공합니다.</li>

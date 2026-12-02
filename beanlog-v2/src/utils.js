@@ -27,24 +27,28 @@ export const getDisplayScore = (tasting) => (tasting.isManualTotal && tasting.to
 export const getMaxScoreVal = (tastings) => (!tastings.length) ? 0 : Math.max(...tastings.map(t => parseFloat(getDisplayScore(t))));
 export const getMaxScore = (tastings) => getMaxScoreVal(tastings).toFixed(1);
 export const getBestTastingNote = (tastings) => { if (!tastings || tastings.length === 0) return null; const sorted = [...tastings].sort((a, b) => parseFloat(getDisplayScore(b)) - parseFloat(getDisplayScore(a))); return sorted[0].notes; };
-export const calcPricePer100g = (price, weight) => { if(!price || !weight) return null; const p = parseFloat(price.replace(/,/g, '')); const w = parseFloat(weight); if(isNaN(p) || isNaN(w) || w === 0) return null; return Math.round((p / w) * 100).toLocaleString(); };
+export const calcPricePer100g = (price, weight) => { if(price === null || price === undefined || price === '' || !weight) return null; const p = parseFloat(String(price).replace(/,/g, '')); const w = parseFloat(String(weight).replace(/,/g, '')); if(isNaN(p) || isNaN(w) || w === 0) return null; return Math.round((p / w) * 100).toLocaleString(); };
 export const formatWeight = (g) => { const num = parseFloat(g); if (isNaN(num)) return "0g"; if (num >= 1000) return `${(num/1000).toFixed(1)}kg`; return `${num}g`; };
 export const formatTime = (sec) => `${Math.floor(sec/60)}:${(sec%60)<10?'0':''}${sec%60}`;
 
 export const generateShareText = (bean, tasting) => {
     const score = getDisplayScore(tasting);
     const scoresText = Object.entries(tasting.scores).map(([key, val]) => `- ${SCORE_LABELS_KO[key]}: ${val}`).join('\n');
-    const blendText = (bean.isBlend && bean.blendInfo) 
-        ? `블렌드 정보: ${bean.blendInfo.map(b => `${b.country} ${b.variety} ${b.ratio}%`.trim()).join(', ')}` 
+    const blendText = (bean.isBlend && Array.isArray(bean.blendInfo)) 
+        ? `블렌드 정보: ${bean.blendInfo.map(b => `${b?.country || ''} ${b?.variety || ''} ${b?.ratio || ''}%`.trim()).join(', ')}` 
         : `국가: ${bean.country || '-'} / 지역: ${bean.region || '-'}`;
     return `[BeanLog 시음 기록]\n원두: ${bean.name}\n${blendText}\n가공: ${bean.processing || '-'} / 로스팅: ${bean.roastingLevel || '-'} (${bean.roastingDate || '-'})\n구매처: ${bean.shop || '-'}\n\n날짜: ${tasting.date}\n평점: ${score}\n[세부 점수]\n${scoresText}\n\n노트: ${tasting.notes || '-'}\n평가: ${tasting.desc || '-'}\n메모: ${tasting.memo || '-'}`;
 };
 
 export const generateBeanShareText = (bean) => {
-    const blendText = (bean.isBlend && bean.blendInfo) 
-        ? `블렌드 정보: ${bean.blendInfo.map(b => `${b.country} ${b.variety} ${b.ratio}%`.trim()).join(', ')}\n` 
+    const blendText = (bean.isBlend && Array.isArray(bean.blendInfo)) 
+        ? `블렌드 정보: ${bean.blendInfo.map(b => `${b?.country || ''} ${b?.variety || ''} ${b?.ratio || ''}%`.trim()).join(', ')}\n` 
         : `국가: ${bean.country || '-'} / 지역: ${bean.region || '-'}\n품종: ${bean.variety || '-'} / 고도: ${bean.altitude || '-'}\n`;
-    return `[BeanLog 원두 기록]\n원두: ${bean.name}\n${blendText}가공: ${bean.processing || '-'} / 로스팅: ${bean.roastingLevel || '-'}\n생산자: ${bean.producer || '-'}\n구매처: ${bean.shop || '-'} / 구매일: ${bean.purchaseDate || '-'}\n로스팅 날짜: ${bean.roastingDate || '-'}\n가격: ${bean.price ? `${Number(bean.price).toLocaleString()}원` : '-'} (${bean.weight || '-'}g)${bean.pricePerCup ? ` / 한잔: ${Number(bean.pricePerCup).toLocaleString()}원` : ''}\n${bean.purchaseUrl ? `링크: ${bean.purchaseUrl}\n` : ''}노트: ${bean.notes || '-'}\n향미: ${bean.flavorDesc || '-'}\n메모: ${bean.memo || '-'}`;
+    const priceNum = Number(String(bean.price ?? '').replace(/,/g, ''));
+    const cupNum = Number(String(bean.pricePerCup ?? '').replace(/,/g, ''));
+    const priceText = bean.price && !isNaN(priceNum) ? `${priceNum.toLocaleString()}원` : '-';
+    const cupText = bean.pricePerCup && !isNaN(cupNum) ? ` / 한잔: ${cupNum.toLocaleString()}원` : '';
+    return `[BeanLog 원두 기록]\n원두: ${bean.name}\n${blendText}가공: ${bean.processing || '-'} / 로스팅: ${bean.roastingLevel || '-'}\n생산자: ${bean.producer || '-'}\n구매처: ${bean.shop || '-'} / 구매일: ${bean.purchaseDate || '-'}\n로스팅 날짜: ${bean.roastingDate || '-'}\n가격: ${priceText} (${bean.weight || '-'}g)${cupText}\n${bean.purchaseUrl ? `링크: ${bean.purchaseUrl}\n` : ''}노트: ${bean.notes || '-'}\n향미: ${bean.flavorDesc || '-'}\n메모: ${bean.memo || '-'}`;
 };
 
 export const calculateRatio = (b, w) => { 
@@ -56,12 +60,14 @@ export const calculateRatio = (b, w) => {
 
 export const parseTags = (text) => {
     if (!text) return [];
-    if (/[,/]/.test(text)) return text.split(/[,/]+/).map(t => t.trim()).filter(Boolean);
-    return text.split(/\s+/).map(t => t.trim()).filter(Boolean);
+    if (Array.isArray(text)) return text.map(t => String(t).trim()).filter(Boolean);
+    const str = String(text);
+    if (/[,/]/.test(str)) return str.split(/[,/]+/).map(t => t.trim()).filter(Boolean);
+    return str.split(/\s+/).map(t => t.trim()).filter(Boolean);
 };
 
 export const getFlagEmoji = (countryName) => {
-    if (!countryName) return null;
+    if (!countryName || typeof countryName !== 'string') return null;
     const lower = countryName.toLowerCase().trim();
     const map = {
         '한국': '🇰🇷', 'korea': '🇰🇷', '대한민국': '🇰🇷', '에티오피아': '🇪🇹', 'ethiopia': '🇪🇹', '콜롬비아': '🇨🇴', 'colombia': '🇨🇴',
@@ -79,13 +85,168 @@ export const getFlagEmoji = (countryName) => {
 };
 
 export const getRoastAge = (dateStr) => {
-    if (!dateStr) return null;
+    if (!dateStr || typeof dateStr !== 'string') return null;
+    const normalized = toSafeDateString(dateStr);
+    if (!normalized) return null;
     const now = new Date();
-    const [y, m, d] = dateStr.split('-').map(Number);
+    const [y, m, d] = normalized.split('-').map(Number);
     const roast = new Date(y, m - 1, d);
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const diff = Math.floor((today - roast) / (86400000));
     return diff >= 0 ? `+${diff}` : `${diff}`;
+};
+
+const toSafeString = (val) => {
+    if (val === null || val === undefined) return "";
+    if (Array.isArray(val)) return val.map(toSafeString).filter(Boolean).join(", ");
+    if (typeof val === "object") return "";
+    return String(val).trim();
+};
+
+const toSafeNumberString = (val, { convertKg = false } = {}) => {
+    if (val === null || val === undefined || val === "") return "";
+    if (typeof val === "number") return Number.isFinite(val) ? String(val) : "";
+    if (typeof val !== "string") return "";
+    const trimmed = val.trim();
+    if (!trimmed) return "";
+    if (convertKg) {
+        const kgMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*kg$/i);
+        if (kgMatch) return String(Math.round(parseFloat(kgMatch[1]) * 1000));
+    }
+    const cleaned = trimmed.replace(/,/g, "");
+    const match = cleaned.match(/\d+(?:\.\d+)?/);
+    return match ? match[0] : "";
+};
+
+const toSafeDateString = (val) => {
+    if (typeof val !== "string") return "";
+    let trimmed = val.trim();
+    if (!trimmed) return "";
+    if (/^\d{4}-\d{2}-\d{2}T/.test(trimmed)) {
+        trimmed = trimmed.split("T")[0];
+    }
+    const match = trimmed.match(/^(\d{4})[-./년\s]+(\d{1,2})[-./월\s]+(\d{1,2})[일.]?$/);
+    if (!match) return "";
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const date = new Date(year, month - 1, day);
+    if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+    ) {
+        return "";
+    }
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+};
+
+const toSafeBool = (val) => {
+    if (typeof val === "boolean") return val;
+    if (typeof val === "string") return val.trim().toLowerCase() === "true";
+    return false;
+};
+
+const toSafeBlendInfo = (val) => {
+    if (!Array.isArray(val)) return [];
+    return val
+        .filter((item) => item && typeof item === "object" && !Array.isArray(item))
+        .map((item) => ({
+            country: toSafeString(item.country),
+            variety: toSafeString(item.variety),
+            ratio: toSafeNumberString(item.ratio),
+        }))
+        .filter((item) => item.country || item.variety || item.ratio);
+};
+
+export const parseOcrResponseText = (text) => {
+    const cleaned = String(text || "").replace(/```json|```/gi, "").trim();
+    let parsed;
+    try {
+        parsed = JSON.parse(cleaned);
+    } catch {
+        const start = cleaned.indexOf("{");
+        const end = cleaned.lastIndexOf("}");
+        if (start === -1 || end <= start) {
+            throw new Error("OCR 응답에서 올바른 JSON 데이터를 찾지 못했습니다.");
+        }
+        parsed = JSON.parse(cleaned.slice(start, end + 1));
+    }
+    const target = Array.isArray(parsed) ? parsed[0] : parsed;
+    if (!target || typeof target !== "object" || Array.isArray(target)) {
+        throw new Error("OCR 응답 형식이 올바르지 않습니다.");
+    }
+    return target;
+};
+
+export const sanitizeOcrBeanData = (raw) => {
+    const blendInfo = toSafeBlendInfo(raw?.blendInfo);
+    const isBlend = toSafeBool(raw?.isBlend) || blendInfo.length > 0;
+    return {
+        name: toSafeString(raw?.name),
+        country: toSafeString(raw?.country),
+        region: toSafeString(raw?.region),
+        altitude: toSafeString(raw?.altitude),
+        variety: toSafeString(raw?.variety),
+        processing: toSafeString(raw?.processing),
+        roastingLevel: toSafeString(raw?.roastingLevel),
+        producer: toSafeString(raw?.producer),
+        shop: toSafeString(raw?.shop),
+        roastingDate: toSafeDateString(raw?.roastingDate),
+        purchaseUrl: toSafeString(raw?.purchaseUrl),
+        price: toSafeNumberString(raw?.price),
+        weight: toSafeNumberString(raw?.weight, { convertKg: true }),
+        notes: toSafeString(raw?.notes),
+        flavorDesc: toSafeString(raw?.flavorDesc),
+        memo: toSafeString(raw?.memo),
+        isBlend,
+        blendInfo,
+    };
+};
+
+export const sanitizeBeanForSave = (bean) => {
+    const blendInfo = toSafeBlendInfo(bean?.blendInfo);
+    const weight = toSafeNumberString(bean?.weight, { convertKg: true });
+    let remainingWeight = bean?.remainingWeight;
+    if (remainingWeight !== undefined) {
+        const parsedRemaining = parseFloat(remainingWeight);
+        const parsedWeight = parseFloat(weight);
+        if (isNaN(parsedRemaining)) {
+            remainingWeight = undefined;
+        } else if (!isNaN(parsedWeight) && parsedRemaining > parsedWeight) {
+            remainingWeight = parsedWeight;
+        }
+    }
+    const next = {
+        ...bean,
+        name: toSafeString(bean?.name),
+        country: toSafeString(bean?.country),
+        region: toSafeString(bean?.region),
+        altitude: toSafeString(bean?.altitude),
+        variety: toSafeString(bean?.variety),
+        processing: toSafeString(bean?.processing),
+        roastingLevel: toSafeString(bean?.roastingLevel),
+        producer: toSafeString(bean?.producer),
+        shop: toSafeString(bean?.shop),
+        roastingDate: toSafeDateString(bean?.roastingDate),
+        purchaseDate: toSafeDateString(bean?.purchaseDate),
+        purchaseUrl: toSafeString(bean?.purchaseUrl),
+        price: toSafeNumberString(bean?.price),
+        weight,
+        pricePerCup: toSafeNumberString(bean?.pricePerCup),
+        notes: toSafeString(bean?.notes),
+        flavorDesc: toSafeString(bean?.flavorDesc),
+        memo: toSafeString(bean?.memo),
+        isBlend: toSafeBool(bean?.isBlend),
+        blendInfo,
+        tastings: Array.isArray(bean?.tastings) ? bean.tastings : [],
+    };
+    if (remainingWeight === undefined) {
+        delete next.remainingWeight;
+    } else {
+        next.remainingWeight = remainingWeight;
+    }
+    return next;
 };
 
 export const getDemoData = () => {

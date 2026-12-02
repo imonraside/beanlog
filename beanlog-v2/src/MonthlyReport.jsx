@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { X, Award, Coffee, Globe, ShoppingBag, TrendingUp, FileText, Download, Share2, Star, Package, Bot, RefreshCw, ChevronRight, ChevronLeft, Sparkles } from 'lucide-react';
 import { toPng } from 'html-to-image';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenAI } from '@google/genai';
 import { getDisplayScore, formatWeight, parseTags, idb } from './utils';
 import { CustomBeanIcon } from './Icons';
 import { STORAGE_KEY } from './constants';
@@ -116,11 +116,7 @@ export const MonthlyReport = ({ beans, gears, year, month, onClose }) => {
                     setIsAiLoading(false);
                     return;
                 }
-                const genAI = new GoogleGenerativeAI(apiKey);
-                const model = genAI.getGenerativeModel({ 
-                    model: "gemini-2.5-flash",
-                    generationConfig: { responseMimeType: "application/json" }
-                });
+                const ai = new GoogleGenAI({ apiKey });
                 
                 const tastingsData = reportStats.topTastings.map((t, index) => ({
                     id: index,
@@ -138,8 +134,13 @@ export const MonthlyReport = ({ beans, gears, year, month, onClose }) => {
 데이터:
 ${JSON.stringify(tastingsData)}`;
 
-                const result = await model.generateContent(prompt);
-                let responseText = result.response.text();
+                const response = await ai.models.generateContent({
+                    model: "gemini-3.8-flash",
+                    contents: prompt,
+                    config: { responseMimeType: "application/json" }
+                });
+                let responseText = response.text || "";
+                if (!responseText) throw new Error("No text returned from Gemini");
                 if (responseText.startsWith('```json')) {
                     responseText = responseText.replace(/^```json\n?/, '').replace(/\n?```$/, '');
                 }
