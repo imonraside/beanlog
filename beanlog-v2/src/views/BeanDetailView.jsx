@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
     ChevronLeft, Package2, Snowflake, MapPin, Tag, Layers, User, Mountain, Flame, Calendar, 
     Quote, ShoppingBag, ExternalLink, HeartHandshake, Image as ImageIcon, FileText, Trash2, X
 } from 'lucide-react';
 import { CustomBeanIcon } from '../Icons';
-import { INITIAL_TASTING } from '../constants';
+import { INITIAL_TASTING, getLocalDateString } from '../constants';
 import { getFlagEmoji, getRoastAge, parseTags, calcPricePer100g, getDisplayScore } from '../utils';
 
 export const BeanDetailView = ({
@@ -30,14 +30,76 @@ export const BeanDetailView = ({
     handleTextShare,
     handleDeleteTastingItem,
     VIEW,
-    mainRef
+    mainRef,
+    showToastMsg
 }) => {
+    const [draftRemaining, setDraftRemaining] = useState(null);
+    const draftRemainingRef = useRef(null);
+    const saveTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        };
+    }, []);
+
+    const persistedRemaining = activeBean.remainingWeight !== undefined ? activeBean.remainingWeight : activeBean.weight;
+    const displayedRemaining = (draftRemaining && String(draftRemaining.beanId) === String(activeBean.id))
+        ? draftRemaining.value
+        : persistedRemaining;
+
+    const commitRemainingWeight = async (overrideVal) => {
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
+        const pending = overrideVal !== undefined ? overrideVal : draftRemainingRef.current;
+        if (pending === null || pending === undefined) return;
+        draftRemainingRef.current = null;
+        setDraftRemaining(null);
+
+        const isFinished = pending === 0;
+        const currentSaved = activeBean.remainingWeight !== undefined ? Number(activeBean.remainingWeight) : Number(activeBean.weight);
+        if (pending === currentSaved && activeBean.isFinished === isFinished) return;
+
+        const updatedBeans = beans.map(b =>
+            String(b.id) === String(activeBean.id)
+                ? { ...b, remainingWeight: pending, isFinished }
+                : b
+        );
+        if (await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) {
+            setBeans(updatedBeans);
+        } else {
+            showToastMsg?.("저장에 실패했습니다.");
+        }
+    };
+
+    const handleRemainingChange = (e) => {
+        const remaining = parseInt(e.target.value, 10);
+        draftRemainingRef.current = remaining;
+        setDraftRemaining({ beanId: activeBean.id, value: remaining });
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+            commitRemainingWeight(remaining);
+        }, 250);
+    };
+
     return (
         <div className="flex flex-col h-full bg-white dark:bg-slate-900">
             <header className="p-4 pt-4 border-b dark:border-slate-800 flex justify-between items-center sticky top-0 z-10 bg-white dark:bg-slate-900">
-                <button onClick={goBack} className="p-2"><ChevronLeft/></button>
+                <button onClick={() => { commitRemainingWeight(); goBack(); }} className="p-2"><ChevronLeft/></button>
                 <span className="font-bold text-xs uppercase tracking-widest text-slate-400">Detail</span>
-                <button onClick={() => { setBeanForm({ ...activeBean }); setTempOcrImage(null); updateView(VIEW.EDIT_BEAN, activeBean.id); }} className="text-sm font-bold underline px-2">수정</button>
+                <button onClick={() => {
+                    const pending = draftRemainingRef.current;
+                    if (pending !== null && pending !== undefined) {
+                        commitRemainingWeight(pending);
+                        setBeanForm({ ...activeBean, remainingWeight: pending, isFinished: pending === 0 });
+                    } else {
+                        setBeanForm({ ...activeBean });
+                    }
+                    setTempOcrImage(null);
+                    updateView(VIEW.EDIT_BEAN, activeBean.id);
+                }} className="text-sm font-bold underline px-2">수정</button>
             </header>
             
             <main className="flex-1 overflow-y-auto pb-24" ref={mainRef}>
@@ -145,9 +207,13 @@ export const BeanDetailView = ({
                                     return (
                                         <button 
                                             key={state}
-                                            onClick={() => {
+                                            onClick={async () => {
                                                 const updatedBeans = beans.map(b => b.id === activeBean.id ? { ...b, storageState: state } : b);
-                                                idb.set(`${STORAGE_KEY}_data`, updatedBeans).then(() => setBeans(updatedBeans));
+                                                if (await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) {
+                                                    setBeans(updatedBeans);
+                                                } else {
+                                                    showToastMsg?.("저장에 실패했습니다.");
+                                                }
                                             }}
                                             className={`flex-1 py-2 text-[11px] font-bold rounded-xl transition-all flex items-center justify-center gap-1.5 ${isActive ? 'bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 shadow-md' : 'bg-slate-50 dark:bg-slate-800/50 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'}`}
                                         >
@@ -166,21 +232,20 @@ export const BeanDetailView = ({
                             <div className="flex justify-between items-center text-xs font-bold mb-1">
                                 <span className="text-slate-500 dark:text-slate-400">남은 원두</span>
                                 <span className="text-amber-600 dark:text-amber-500">
-                                    {activeBean.remainingWeight !== undefined ? activeBean.remainingWeight : activeBean.weight}g <span className="text-slate-300 dark:text-slate-600">/ {activeBean.weight}g</span>
+                                    {displayedRemaining}g <span className="text-slate-300 dark:text-slate-600">/ {activeBean.weight}g</span>
                                 </span>
                             </div>
                             <input
                                 type="range"
                                 min="0"
                                 max={activeBean.weight}
-                                value={activeBean.remainingWeight !== undefined ? activeBean.remainingWeight : activeBean.weight}
-                                onChange={async (e) => {
-                                    const remaining = parseInt(e.target.value, 10);
-                                    const isFinished = remaining === 0;
-                                    const updatedBeans = beans.map(b => String(b.id) === String(activeBean.id) ? { ...b, remainingWeight: remaining, isFinished: isFinished } : b);
-                                    setBeans(updatedBeans);
-                                    await idb.set(`${STORAGE_KEY}_data`, updatedBeans);
-                                }}
+                                value={displayedRemaining}
+                                onChange={handleRemainingChange}
+                                onPointerUp={() => commitRemainingWeight()}
+                                onTouchEnd={() => commitRemainingWeight()}
+                                onMouseUp={() => commitRemainingWeight()}
+                                onKeyUp={() => commitRemainingWeight()}
+                                onBlur={() => commitRemainingWeight()}
                                 className="w-full accent-amber-600 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer"
                             />
                         </div>
@@ -198,6 +263,12 @@ export const BeanDetailView = ({
                             <div className="flex gap-2">
                                 <button 
                                     onClick={async () => { 
+                                        if (saveTimerRef.current) {
+                                            clearTimeout(saveTimerRef.current);
+                                            saveTimerRef.current = null;
+                                        }
+                                        draftRemainingRef.current = null;
+                                        setDraftRemaining(null);
                                         const updatedBeans = beans.map(b => {
                                             if (String(b.id) === String(activeBean.id)) {
                                                 const newIsFinished = !b.isFinished;
@@ -209,7 +280,11 @@ export const BeanDetailView = ({
                                             }
                                             return b;
                                         }); 
-                                        if(await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) { setBeans(updatedBeans); } 
+                                        if (await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) {
+                                            setBeans(updatedBeans);
+                                        } else {
+                                            showToastMsg?.("저장에 실패했습니다.");
+                                        } 
                                     }} 
                                     className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${activeBean.isFinished ? 'bg-slate-200 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-transparent' : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
                                 >
@@ -217,7 +292,7 @@ export const BeanDetailView = ({
                                 </button>
                                 <button 
                                     onClick={() => { 
-                                        setTastingForm({...INITIAL_TASTING}); 
+                                        setTastingForm({ ...INITIAL_TASTING, date: getLocalDateString() }); 
                                         setEditTastingIdx(null); 
                                         updateView(VIEW.EDIT_TASTING, activeBean.id); 
                                     }} 

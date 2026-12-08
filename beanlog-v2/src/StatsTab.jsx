@@ -3,8 +3,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Ba
 import { CustomBeanIcon } from './Icons';
 import { MonthlyReport } from './MonthlyReport';
 import { ShareModal } from './ShareModal';
-import { STORAGE_KEY, TAB, INITIAL_TASTING } from './constants';
-import { idb, getDisplayScore, formatWeight, generateShareText } from './utils';
+import { STORAGE_KEY, TAB, INITIAL_TASTING, getLocalDateString } from './constants';
+import { idb, getDisplayScore, formatWeight, generateShareText, isSameYearMonth } from './utils';
 
 const GEAR_STORAGE_KEY = `${STORAGE_KEY}_gears`;
 
@@ -105,7 +105,11 @@ const CalendarView = ({ tastingDays, purchaseDays = [], gearDays = [], onSelectD
     const days = Array.from({ length: daysInMonth }, (_, i) => i + 1), blanks = Array.from({ length: firstDay }, (_, i) => i);
     
     const isToday = (d) => { const today = new Date(); return d === today.getDate() && month === today.getMonth() && year === today.getFullYear(); };
-    const isSelected = (d) => { if (!selectedDate) return false; const target = new Date(selectedDate); return d === target.getDate() && month === target.getMonth() && year === target.getFullYear(); };
+    const isSelected = (d) => {
+        if (!selectedDate) return false;
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        return selectedDate === dateStr;
+    };
     const hasTasting = (d) => { const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return tastingDays.includes(dateStr); };
     const hasPurchase = (d) => { const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return purchaseDays.includes(dateStr); };
     const hasGear = (d) => { const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; return gearDays.includes(dateStr); };
@@ -165,13 +169,13 @@ const CalendarView = ({ tastingDays, purchaseDays = [], gearDays = [], onSelectD
 
 export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
     const [beans, setBeans] = useState([]);
-    const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+    const [selectedDate, setSelectedDate] = useState(() => getLocalDateString());
     const [viewDate, setViewDate] = useState(new Date());
     const [selectedYear, setSelectedYear] = useState('ALL');
     const [selectedMonth, setSelectedMonth] = useState('ALL');
     const [gears, setGears] = useState([]);
     const [showGearAddPopup, setShowGearAddPopup] = useState(false);
-    const [gearForm, setGearForm] = useState({ name: '', date: new Date().toISOString().split('T')[0], price: '' });
+    const [gearForm, setGearForm] = useState(() => ({ name: '', date: getLocalDateString(), price: '' }));
     const scrollRef = useRef(null);
     const [statDetail, setStatDetail] = useState(null);
     const [showExpenditurePopup, setShowExpenditurePopup] = useState(false);
@@ -289,7 +293,9 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
             } 
             showToastMsg(gearForm.id ? "기물이 수정되었습니다." : "기물이 추가되었습니다."); 
             window.history.back(); 
-            setTimeout(() => setGearForm({ name: '', date: new Date().toISOString().split('T')[0], price: '' }), 300); 
+            setTimeout(() => setGearForm({ name: '', date: getLocalDateString(), price: '' }), 300); 
+        } else {
+            showToastMsg("기물 저장에 실패했습니다.");
         }
     };
 
@@ -302,6 +308,8 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
                 if (statDetail && statDetail.type === 'GEAR') { 
                     setStatDetail(prev => ({ ...prev, items: prev.items.filter(item => item.id !== id) })); 
                 } 
+            } else {
+                showToastMsg("삭제에 실패했습니다.");
             }
         }
     };
@@ -440,8 +448,7 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
                     if (!tastingMap[t.date]) tastingMap[t.date] = []; 
                     tastingMap[t.date].push({ ...t, beanId: bean.id, beanName: bean.name }); 
                     
-                    const tDate = new Date(t.date); 
-                    if (tDate.getFullYear() === currentYear && tDate.getMonth() === currentMonth) { 
+                    if (isSameYearMonth(t.date, currentYear, currentMonth)) { 
                         monthTastingCount++; 
                     } 
                 }); 
@@ -451,8 +458,7 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
                 if (!purchaseMap[bean.purchaseDate]) purchaseMap[bean.purchaseDate] = []; 
                 purchaseMap[bean.purchaseDate].push(bean); 
                 
-                const pDate = new Date(bean.purchaseDate); 
-                if (pDate.getFullYear() === currentYear && pDate.getMonth() === currentMonth) { 
+                if (isSameYearMonth(bean.purchaseDate, currentYear, currentMonth)) { 
                     monthBeansBought++; 
                 } 
             }
@@ -463,8 +469,7 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
             if (!gearMap[g.date]) gearMap[g.date] = []; 
             gearMap[g.date].push(g); 
             
-            const d = new Date(g.date); 
-            if (d.getFullYear() === currentYear && d.getMonth() === currentMonth) monthGearsBought++; 
+            if (isSameYearMonth(g.date, currentYear, currentMonth)) monthGearsBought++; 
         });
         
         const availableYears = Array.from(new Set(beans.map(b => b.purchaseDate ? b.purchaseDate.split('-')[0] : null).concat(beans.flatMap(b => b.tastings ? b.tastings.map(t => t.date.split('-')[0]) : [])).concat(gears.map(g => g.date.split('-')[0])))).filter(Boolean).sort().reverse();
@@ -498,7 +503,7 @@ export const StatsTab = ({ active, onNavigateToBean, navKey }) => {
                             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
                                 {statDetail.title} <span className="text-sm font-normal text-slate-500">({statDetail.items.length})</span>
                                 {statDetail.type === 'GEAR' && (
-                                    <button onClick={() => { setGearForm({ name: '', date: new Date().toISOString().split('T')[0], price: '' }); window.history.pushState({ tab: TAB.STATS, modal: 'GEAR_ADD' }, ''); setShowGearAddPopup(true); }} className="p-1 bg-slate-200 dark:bg-slate-800 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 active:scale-95 transition-transform">
+                                    <button onClick={() => { setGearForm({ name: '', date: getLocalDateString(), price: '' }); window.history.pushState({ tab: TAB.STATS, modal: 'GEAR_ADD' }, ''); setShowGearAddPopup(true); }} className="p-1 bg-slate-200 dark:bg-slate-800 rounded-full text-slate-600 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-700 active:scale-95 transition-transform">
                                         <Plus size={14}/>
                                     </button>
                                 )}

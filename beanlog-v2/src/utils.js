@@ -1,17 +1,112 @@
-import { SCORE_LABELS_KO, DEMO_IMG_1, DEMO_IMG_2 } from './constants';
+import { SCORE_LABELS_KO, DEMO_IMG_1, DEMO_IMG_2, getLocalDateString } from './constants';
 
 export const idb = {
     db: null,
-    init: () => new Promise((resolve, reject) => {
-        if(idb.db) return resolve(idb.db);
-        const req = indexedDB.open("BeanLogDB", 1);
-        req.onupgradeneeded = (e) => { const db = e.target.result; if(!db.objectStoreNames.contains("store")) db.createObjectStore("store"); };
-        req.onsuccess = (e) => { idb.db = e.target.result; resolve(idb.db); };
-        req.onerror = (e) => reject(e);
-    }),
-    get: async (key) => { await idb.init(); return new Promise(r => { const tx = idb.db.transaction("store", "readonly"); const req = tx.objectStore("store").get(key); req.onsuccess = () => r(req.result); req.onerror = () => r(null); }); },
-    set: async (key, val) => { await idb.init(); return new Promise(r => { const tx = idb.db.transaction("store", "readwrite"); const req = tx.objectStore("store").put(val, key); req.onsuccess = () => r(true); req.onerror = () => r(false); }); },
-    del: async (key) => { await idb.init(); return new Promise(r => { const tx = idb.db.transaction("store", "readwrite"); const req = tx.objectStore("store").delete(key); req.onsuccess = () => r(true); req.onerror = () => r(false); }); }
+    initPromise: null,
+    init: () => {
+        if (idb.db) return Promise.resolve(idb.db);
+        if (idb.initPromise) return idb.initPromise;
+        idb.initPromise = new Promise((resolve, reject) => {
+            try {
+                const req = indexedDB.open("BeanLogDB", 1);
+                req.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains("store")) db.createObjectStore("store");
+                };
+                req.onsuccess = (e) => {
+                    const db = e.target.result;
+                    db.onclose = () => {
+                        idb.db = null;
+                        idb.initPromise = null;
+                    };
+                    db.onversionchange = () => {
+                        db.close();
+                        idb.db = null;
+                        idb.initPromise = null;
+                    };
+                    idb.db = db;
+                    idb.initPromise = null;
+                    resolve(db);
+                };
+                req.onerror = (e) => {
+                    idb.initPromise = null;
+                    reject(e.target?.error || e);
+                };
+                req.onblocked = () => {
+                    idb.initPromise = null;
+                    reject(new Error("IndexedDB open blocked"));
+                };
+            } catch (err) {
+                idb.initPromise = null;
+                reject(err);
+            }
+        });
+        return idb.initPromise;
+    },
+    _runTx: async (mode, executor, fallback) => {
+        const runOnce = async () => {
+            const db = await idb.init();
+            return new Promise((resolve, reject) => {
+                let settled = false;
+                const finish = (val) => {
+                    if (!settled) {
+                        settled = true;
+                        resolve(val);
+                    }
+                };
+                let tx;
+                try {
+                    tx = db.transaction("store", mode);
+                } catch (err) {
+                    reject(err);
+                    return;
+                }
+                if (mode === "readwrite") {
+                    tx.oncomplete = () => finish(true);
+                }
+                tx.onerror = () => {
+                    console.error("IndexedDB transaction error:", tx.error);
+                    finish(fallback);
+                };
+                tx.onabort = () => {
+                    console.error("IndexedDB transaction aborted:", tx.error);
+                    finish(fallback);
+                };
+                try {
+                    const req = executor(tx.objectStore("store"));
+                    if (mode === "readonly") {
+                        req.onsuccess = () => finish(req.result);
+                    }
+                    req.onerror = () => {
+                        console.error("IndexedDB request error:", req.error);
+                        finish(fallback);
+                    };
+                } catch (err) {
+                    console.error("IndexedDB execution error:", err);
+                    finish(fallback);
+                }
+            });
+        };
+        try {
+            return await runOnce();
+        } catch (err) {
+            if (err?.name === "InvalidStateError") {
+                idb.db = null;
+                idb.initPromise = null;
+                try {
+                    return await runOnce();
+                } catch (retryErr) {
+                    console.error("IndexedDB retry failed:", retryErr);
+                    return fallback;
+                }
+            }
+            console.error("IndexedDB error:", err);
+            return fallback;
+        }
+    },
+    get: (key) => idb._runTx("readonly", (store) => store.get(key), null),
+    set: (key, val) => idb._runTx("readwrite", (store) => store.put(val, key), false),
+    del: (key) => idb._runTx("readwrite", (store) => store.delete(key), false)
 };
 
 export const migrateStorage = async () => {
@@ -249,9 +344,15 @@ export const sanitizeBeanForSave = (bean) => {
     return next;
 };
 
+export const isSameYearMonth = (dateStr, year, monthIndex) => {
+    if (!dateStr || typeof dateStr !== 'string') return false;
+    const [y, m] = dateStr.split('-').map(Number);
+    return y === year && m - 1 === monthIndex;
+};
+
 export const getDemoData = () => {
     const now = new Date();
-    const d = (days) => new Date(now.getTime() - days * 86400000).toISOString().split('T')[0];
+    const d = (days) => getLocalDateString(new Date(now.getTime() - days * 86400000));
     return [
         { id: `demo_${Date.now() + 1}`, name: "에티오피아 예가체프 G1", country: "에티오피아", region: "예가체프", variety: "Heirloom", processing: "Washed", altitude: "1900-2200m", roastingLevel: "Light", producer: "", roastingDate: d(15), purchaseDate: d(10), shop: "데모 커피 로스터스", purchaseUrl: "", weight: "200", price: "22000", pricePerCup: "", notes: "자스민, 베르가못, 복숭아, 꿀", flavorDesc: "꽃향기와 함께 상큼한 과일의 산미가 매력적입니다.", memo: "핸드드립으로 내렸을 때 가장 맛이 좋았음.", isFinished: false, isBlend: false, blendInfo: [], mainImage: DEMO_IMG_1, tastings: [{ date: d(5), scores: { acidity: 8.5, balance: 8.0, sweetness: 8.2, cleanCup: 8.5, body: 7.5, flavor: 8.8 }, isManualTotal: false, totalScore: 0, notes: "자스민, 레몬, 복숭아", desc: "향이 폭발적이다. 산미가 기분 좋게 느껴진다.", memo: "하리오 V60 / 93도 / 1:16 비율" }] },
         { id: `demo_${Date.now() + 2}`, name: "하우스 블렌드 '선샤인'", country: "", region: "", variety: "", processing: "", altitude: "", roastingLevel: "Medium", producer: "", roastingDate: d(25), purchaseDate: d(20), shop: "데모 커피 로스터스", purchaseUrl: "", weight: "500", price: "35000", pricePerCup: "", notes: "견과류, 다크 초콜릿, 좋은 밸런스", flavorDesc: "매일 마시기 좋은 고소하고 균형잡힌 커피.", memo: "", isFinished: true, isBlend: true, blendInfo: [{ country: "브라질", variety: "Catuai", ratio: "60" }, { country: "콜롬비아", variety: "Castillo", ratio: "40" }], mainImage: DEMO_IMG_2, tastings: [{ date: d(15), scores: { acidity: 7.0, balance: 8.5, sweetness: 7.8, cleanCup: 8.0, body: 8.2, flavor: 7.5 }, isManualTotal: false, totalScore: 0, notes: "아몬드, 초콜릿, 카라멜", desc: "고소함이 지배적이며, 식었을 때 단맛이 올라온다.", memo: "자동 머신으로 추출" }] },

@@ -453,7 +453,7 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
             
             const ai = new GoogleGenAI({ apiKey: globalApiKey });
             const response = await ai.models.generateContent({
-                model: "gemini-3.8-flash",
+                model: "gemini-3.5-flash-lite",
                 contents: [
                     promptText,
                     { inlineData: { data: base64Data, mimeType: "image/jpeg" } },
@@ -573,6 +573,8 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
             if (await idb.set(`${STORAGE_KEY}_data`, newBeans)) { 
                 setBeans(newBeans); 
                 updateView(VIEW.LIST); 
+            } else {
+                showToastMsg("삭제에 실패했습니다.");
             } 
         } 
     };
@@ -624,9 +626,13 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
                 } 
                 return b; 
             }); 
-            idb.set(`${STORAGE_KEY}_data`, newBeans).then(() => {
-                setBeans(newBeans);
-                setTastingMenuIdx(null);
+            idb.set(`${STORAGE_KEY}_data`, newBeans).then((ok) => {
+                if (ok) {
+                    setBeans(newBeans);
+                    setTastingMenuIdx(null);
+                } else {
+                    showToastMsg("삭제에 실패했습니다.");
+                }
             });
         } 
     };
@@ -1008,6 +1014,7 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
                     handleDeleteTastingItem={handleDeleteTastingItem}
                     VIEW={VIEW}
                     mainRef={mainRef}
+                    showToastMsg={showToastMsg}
                 />
             )}
 
