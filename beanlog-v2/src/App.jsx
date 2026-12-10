@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Timer, LayoutDashboard, Settings } from 'lucide-react';
 import { CustomBeanIcon } from './Icons';
 import { PWASetup } from './PWASetup';
+import { ErrorBoundary } from './ErrorBoundary';
 import { BeansTab } from './BeansTab';
 import { TimerTab } from './TimerTab';
 import { StatsTab } from './StatsTab';
@@ -50,6 +51,7 @@ function App() {
     useEffect(() => { const handlePop = (event) => { if(event.state && event.state.tab) { setTab(event.state.tab); } else { setTab(TAB.BEANS); } }; window.addEventListener('popstate', handlePop); return () => window.removeEventListener('popstate', handlePop); }, []);
 
     return (
+        <ErrorBoundary>
         <div className="h-[100dvh] flex flex-col bg-white dark:bg-slate-900 max-w-md mx-auto shadow-2xl overflow-hidden relative transition-colors duration-300">
             <PWASetup />
             {toast && <div className="fixed top-10 left-1/2 -translate-x-1/2 bg-slate-900/90 text-white px-6 py-3 rounded-full text-xs font-bold shadow-xl z-[120] whitespace-nowrap animate-in fade-in slide-in-from-top-2">{toast}</div>}
@@ -61,6 +63,7 @@ function App() {
                 <button onClick={() => updateTab(TAB.SETTINGS)} className={`flex items-center justify-center w-full h-full gap-1 transition-colors ${tab === TAB.SETTINGS ? 'text-slate-900 dark:text-slate-100' : 'text-slate-300 dark:text-slate-600'}`}><Settings size={20} strokeWidth={tab === TAB.SETTINGS ? 2.5 : 2} /></button>
             </div>
         </div>
+        </ErrorBoundary>
     );
 }
 

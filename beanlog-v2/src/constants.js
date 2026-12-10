@@ -2,7 +2,7 @@ export const STORAGE_KEY = "BEAN_LOG_MASTER_FINAL";
 export const RECIPE_STORAGE_KEY = `${STORAGE_KEY}_recipes`;
 export const GEAR_STORAGE_KEY = `${STORAGE_KEY}_gears`;
 export const SHOP_STORAGE_KEY = `${STORAGE_KEY}_shops`;
-export const APP_VERSION = "v1.3.9";
+export const APP_VERSION = "v1.4.0";
 export const TAB = { BEANS: 'BEANS', TIMER: 'TIMER', STATS: 'STATS', SETTINGS: 'SETTINGS' };
 
 export const getLocalDateString = (date = new Date()) => {

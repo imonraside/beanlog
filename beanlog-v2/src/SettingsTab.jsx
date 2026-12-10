@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Moon, Sun, Monitor, Sparkles, Download, Upload, Trash2, HelpCircle, RefreshCw, Smartphone, Cloud, X, Unplug } from 'lucide-react';
 import { STORAGE_KEY, RECIPE_STORAGE_KEY, GEAR_STORAGE_KEY, SHOP_STORAGE_KEY, APP_VERSION } from './constants';
-import { idb } from './utils';
+import { idb, sanitizeBackupData } from './utils';
 
 export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, onToggleTheme, onLoadDemoData }) => {
     const [isDriveReady, setIsDriveReady] = useState(false);
@@ -144,7 +144,8 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
         try {
             const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}?alt=media`, { headers: { Authorization: `Bearer ${window.gapi.client.getToken().access_token}` } });
             if (!res.ok) throw new Error("Download failed");
-            const d = await res.json();
+            const d = sanitizeBackupData(await res.json());
+            if (!d) throw new Error("Invalid backup file");
             if (d.beans) { await idb.set(`${STORAGE_KEY}_data`, d.beans); } if (d.recipes) { await idb.set(RECIPE_STORAGE_KEY, d.recipes); } if (d.gears) { await idb.set(GEAR_STORAGE_KEY, d.gears); } if (d.shops) { await idb.set(SHOP_STORAGE_KEY, d.shops); } if (d.key) { await idb.set(`${STORAGE_KEY}_key`, d.key); setApiKey(d.key); }
             showToastMsg("복원 완료! 앱을 새로고침합니다."); setTimeout(() => location.reload(), 1500);
         } catch (e) { console.error(e); showToastMsg("복원에 실패했습니다."); } finally { setIsSyncing(false); }
@@ -236,7 +237,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
             setIsBackingUp(false);
         }
     };
-    const restore = (e) => { const f = e.target.files[0]; if (!f || !confirm("현재 데이터를 덮어씌웁니다. 진행할까요?")) return; const r = new FileReader(); r.onload = async (ev) => { try { const d = JSON.parse(ev.target.result); if (d.beans) { await idb.set(`${STORAGE_KEY}_data`, d.beans); showToastMsg("원두 데이터 복원 완료"); } if (d.recipes) { await idb.set(RECIPE_STORAGE_KEY, d.recipes); showToastMsg("레시피 데이터 복원 완료"); } if (d.gears) { await idb.set(GEAR_STORAGE_KEY, d.gears); showToastMsg("기물 데이터 복원 완료"); } if (d.shops) { await idb.set(SHOP_STORAGE_KEY, d.shops); showToastMsg("로스터리 데이터 복원 완료"); } if (d.key) { await idb.set(`${STORAGE_KEY}_key`, d.key); setApiKey(d.key); } } catch { showToastMsg("파일 오류"); } }; r.readAsText(f); };
+    const restore = (e) => { const f = e.target.files[0]; if (!f || !confirm("현재 데이터를 덮어씌웁니다. 진행할까요?")) return; const r = new FileReader(); r.onload = async (ev) => { try { const d = sanitizeBackupData(JSON.parse(ev.target.result)); if (!d) throw new Error("Invalid backup file"); if (d.beans) { await idb.set(`${STORAGE_KEY}_data`, d.beans); showToastMsg("원두 데이터 복원 완료"); } if (d.recipes) { await idb.set(RECIPE_STORAGE_KEY, d.recipes); showToastMsg("레시피 데이터 복원 완료"); } if (d.gears) { await idb.set(GEAR_STORAGE_KEY, d.gears); showToastMsg("기물 데이터 복원 완료"); } if (d.shops) { await idb.set(SHOP_STORAGE_KEY, d.shops); showToastMsg("로스터리 데이터 복원 완료"); } if (d.key) { await idb.set(`${STORAGE_KEY}_key`, d.key); setApiKey(d.key); } } catch { showToastMsg("파일 오류"); } }; r.readAsText(f); };
     const reset = async () => { if (confirm("모든 데이터가 삭제됩니다. 초기화하시겠습니까?")) { await idb.del(`${STORAGE_KEY}_data`); await idb.del(RECIPE_STORAGE_KEY); await idb.del(GEAR_STORAGE_KEY); await idb.del(SHOP_STORAGE_KEY); await idb.del(`${STORAGE_KEY}_key`); location.reload(); } };
 
     const handleInstallApp = async () => { if (window.deferredPrompt) { window.deferredPrompt.prompt(); const { outcome } = await window.deferredPrompt.userChoice; if (outcome === 'accepted') { window.deferredPrompt = null; } } else { showToastMsg("주소창의 설치 아이콘(⬇️)이나 브라우저 메뉴를 이용해주세요."); } };

@@ -344,6 +344,79 @@ export const sanitizeBeanForSave = (bean) => {
     return next;
 };
 
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+const toSafeScores = (scores) => {
+    const src = isPlainObject(scores) ? scores : {};
+    const result = {};
+    for (const key of Object.keys(SCORE_LABELS_KO)) {
+        const n = parseFloat(src[key]);
+        result[key] = Number.isFinite(n) ? n : 0;
+    }
+    return result;
+};
+
+const toSafeTastings = (val) => {
+    if (!Array.isArray(val)) return [];
+    return val.filter(isPlainObject).map((t) => {
+        const totalScore = parseFloat(t.totalScore);
+        const hasTotal = Number.isFinite(totalScore);
+        return {
+            ...t,
+            date: toSafeDateString(t.date),
+            scores: toSafeScores(t.scores),
+            isManualTotal: hasTotal ? toSafeBool(t.isManualTotal) : false,
+            totalScore: hasTotal ? totalScore : undefined,
+            isIntensity: toSafeBool(t.isIntensity),
+            notes: toSafeString(t.notes),
+            desc: toSafeString(t.desc),
+            memo: toSafeString(t.memo),
+        };
+    });
+};
+
+export const sanitizeBackupData = (raw) => {
+    if (!isPlainObject(raw)) return null;
+    const result = {};
+    if (Array.isArray(raw.beans)) {
+        result.beans = raw.beans.filter(isPlainObject).map((b) => ({
+            ...sanitizeBeanForSave(b),
+            mainImage: typeof b.mainImage === 'string' ? b.mainImage : null,
+            isFinished: toSafeBool(b.isFinished),
+            storageState: ['NORMAL', 'VACUUM', 'FROZEN'].includes(b.storageState) ? b.storageState : undefined,
+            tastings: toSafeTastings(b.tastings),
+        }));
+    }
+    if (Array.isArray(raw.recipes)) {
+        result.recipes = raw.recipes.filter(isPlainObject).map((r, i) => ({
+            id: r.id !== undefined && r.id !== null ? r.id : `recipe_${i}`,
+            title: toSafeString(r.title),
+            bean: toSafeString(r.bean),
+            water: toSafeString(r.water),
+            interval: toSafeString(r.interval),
+            endTime: toSafeString(r.endTime),
+            memo: toSafeString(r.memo),
+        }));
+    }
+    if (Array.isArray(raw.gears)) {
+        result.gears = raw.gears.filter(isPlainObject).map((g, i) => ({
+            id: g.id !== undefined && g.id !== null ? g.id : `gear_${i}`,
+            name: toSafeString(g.name),
+            date: toSafeDateString(g.date),
+            price: toSafeNumberString(g.price),
+        })).filter((g) => g.date);
+    }
+    if (Array.isArray(raw.shops)) {
+        result.shops = raw.shops.filter(isPlainObject).map((s, i) => ({
+            id: s.id !== undefined && s.id !== null ? s.id : `shop_${i}`,
+            name: toSafeString(s.name),
+            url: toSafeString(s.url),
+        })).filter((s) => s.name);
+    }
+    if (typeof raw.key === 'string' && raw.key) result.key = raw.key;
+    return result;
+};
+
 export const isSameYearMonth = (dateStr, year, monthIndex) => {
     if (!dateStr || typeof dateStr !== 'string') return false;
     const [y, m] = dateStr.split('-').map(Number);
