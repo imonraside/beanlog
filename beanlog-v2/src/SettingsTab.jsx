@@ -181,32 +181,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
                 showToastMsg("기기 백업이 완료되었습니다.");
             };
 
-            // 저장 대화상자를 지원하는 브라우저: 실제 저장/취소가 확정된 시점에 완료 처리
-            if (window.showSaveFilePicker) {
-                let handle = null;
-                try {
-                    handle = await window.showSaveFilePicker({
-                        suggestedName: fileName,
-                        types: [{ description: 'BeanLog 백업 파일', accept: { 'application/json': ['.json'] } }],
-                    });
-                } catch (pickerError) {
-                    if (pickerError?.name === 'AbortError') {
-                        showToastMsg("백업이 취소되었습니다.");
-                        return;
-                    }
-                    // 대화상자를 열 수 없는 환경이면 다운로드 폴백으로 진행
-                }
-                if (handle) {
-                    const blob = await buildBackupBlob();
-                    const writable = await handle.createWritable();
-                    await writable.write(blob);
-                    await writable.close();
-                    markBackupComplete();
-                    return;
-                }
-            }
-
-            // 폴백: 브라우저가 다운로드 완료를 알려주지 않으므로,
+            // 단순 다운로드로 저장한다. 브라우저가 다운로드 완료를 알려주지 않으므로,
             // 다운로드 UI로 포커스가 이동하거나 화면에 복귀하면 완료로 확정하고,
             // 신호가 없어도 유예 시간(2초)이 지나면 완료로 확정한다.
             const blob = await buildBackupBlob();
