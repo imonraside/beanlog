@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 빌드 산출물이 이 폴더 루트에 복사되는 것 방지 (소스 폴더 오염 차단)
+/assets/
+/sw.js
+/workbox-*.js
+/registerSW.js
+/manifest.json
+/favicon.svg
+/icons.svg

@@ -9,3 +9,17 @@ beanlog-v2/dist/
 .env.*
 *.log
 .DS_Store
+
+# 빌드 산출물이 beanlog-v2 루트에 복사되는 것 방지 (소스 폴더 오염 차단)
+/beanlog-v2/assets/
+/beanlog-v2/sw.js
+/beanlog-v2/workbox-*.js
+/beanlog-v2/registerSW.js
+/beanlog-v2/manifest.json
+/beanlog-v2/favicon.svg
+/beanlog-v2/icons.svg
+
+# 에디터/운영체제
+.vscode/
+.idea/
+Thumbs.db

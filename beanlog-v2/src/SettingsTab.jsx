@@ -66,7 +66,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
     const performDriveBackup = async (isSilent = false) => {
         if (!isSilent) { setIsSyncing(true); showToastMsg("구글 드라이브에 백업 중..."); }
         try {
-            const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY), key: await idb.get(`${STORAGE_KEY}_key`) };
+            const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY) };
             const file = new Blob([JSON.stringify(data)], { type: 'application/json' });
             
             const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -171,7 +171,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
         try {
             const fileName = `beanlog_v2_backup_${new Date().toISOString().slice(0, 10)}.json`;
             const buildBackupBlob = async () => {
-                const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY), key: await idb.get(`${STORAGE_KEY}_key`) };
+                const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY) };
                 return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
             };
             const markBackupComplete = () => {
