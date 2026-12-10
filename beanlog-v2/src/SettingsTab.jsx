@@ -9,6 +9,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
     const [backupFiles, setBackupFiles] = useState([]);
     const [showRestoreModal, setShowRestoreModal] = useState(false);
     const [lastLocalBackup, setLastLocalBackup] = useState(null);
+    const [isBackingUp, setIsBackingUp] = useState(false);
 
     useEffect(() => {
         if (active) {
@@ -164,7 +165,102 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
         return `(${diffDaysExact}일 전)`;
     };
 
-    const backup = async () => { const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY), key: await idb.get(`${STORAGE_KEY}_key`) }; const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"})); const a = document.createElement('a'); a.href=url; a.download=`beanlog_v2_backup_${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); document.body.removeChild(a); const nowStr = new Date().toISOString(); localStorage.setItem(`${STORAGE_KEY}_last_local_backup_date`, nowStr); setLastLocalBackup(nowStr); showToastMsg("기기 백업이 완료되었습니다."); };
+    const backup = async () => {
+        if (isBackingUp) return;
+        setIsBackingUp(true);
+        try {
+            const fileName = `beanlog_v2_backup_${new Date().toISOString().slice(0, 10)}.json`;
+            const buildBackupBlob = async () => {
+                const data = { beans: await idb.get(`${STORAGE_KEY}_data`), recipes: await idb.get(RECIPE_STORAGE_KEY), gears: await idb.get(GEAR_STORAGE_KEY), shops: await idb.get(SHOP_STORAGE_KEY), key: await idb.get(`${STORAGE_KEY}_key`) };
+                return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+            };
+            const markBackupComplete = () => {
+                const nowStr = new Date().toISOString();
+                localStorage.setItem(`${STORAGE_KEY}_last_local_backup_date`, nowStr);
+                setLastLocalBackup(nowStr);
+                showToastMsg("기기 백업이 완료되었습니다.");
+            };
+
+            // 저장 대화상자를 지원하는 브라우저: 실제 저장/취소가 확정된 시점에 완료 처리
+            if (window.showSaveFilePicker) {
+                let handle = null;
+                try {
+                    handle = await window.showSaveFilePicker({
+                        suggestedName: fileName,
+                        types: [{ description: 'BeanLog 백업 파일', accept: { 'application/json': ['.json'] } }],
+                    });
+                } catch (pickerError) {
+                    if (pickerError?.name === 'AbortError') {
+                        showToastMsg("백업이 취소되었습니다.");
+                        return;
+                    }
+                    // 대화상자를 열 수 없는 환경이면 다운로드 폴백으로 진행
+                }
+                if (handle) {
+                    const blob = await buildBackupBlob();
+                    const writable = await handle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    markBackupComplete();
+                    return;
+                }
+            }
+
+            // 폴백: 브라우저가 다운로드 완료를 알려주지 않으므로,
+            // 다운로드 UI로 포커스가 이동하거나 화면에 복귀하면 완료로 확정하고,
+            // 신호가 없어도 유예 시간(2초)이 지나면 완료로 확정한다.
+            const blob = await buildBackupBlob();
+            const url = URL.createObjectURL(blob);
+            let settled = false;
+            let blurTimer = null;
+            let fallbackTimer = null;
+            let resolveDone;
+            const done = new Promise((resolve) => { resolveDone = resolve; });
+            const cleanup = () => {
+                window.removeEventListener('blur', onBlurSignal);
+                document.removeEventListener('visibilitychange', onVisibilitySignal);
+                if (blurTimer) clearTimeout(blurTimer);
+                if (fallbackTimer) clearTimeout(fallbackTimer);
+            };
+            const settle = () => {
+                if (settled) return;
+                settled = true;
+                cleanup();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                markBackupComplete();
+                resolveDone();
+            };
+            const onBlurSignal = () => {
+                if (settled || blurTimer) return;
+                blurTimer = setTimeout(settle, 600);
+            };
+            const onVisibilitySignal = () => {
+                if (document.visibilityState === 'visible') settle();
+            };
+            window.addEventListener('blur', onBlurSignal);
+            document.addEventListener('visibilitychange', onVisibilitySignal);
+            try {
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fileName;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            } catch (clickError) {
+                settled = true;
+                cleanup();
+                URL.revokeObjectURL(url);
+                throw clickError;
+            }
+            fallbackTimer = setTimeout(settle, 2000);
+            await done;
+        } catch (e) {
+            console.error(e);
+            showToastMsg("백업에 실패했습니다.");
+        } finally {
+            setIsBackingUp(false);
+        }
+    };
     const restore = (e) => { const f = e.target.files[0]; if (!f || !confirm("현재 데이터를 덮어씌웁니다. 진행할까요?")) return; const r = new FileReader(); r.onload = async (ev) => { try { const d = JSON.parse(ev.target.result); if (d.beans) { await idb.set(`${STORAGE_KEY}_data`, d.beans); showToastMsg("원두 데이터 복원 완료"); } if (d.recipes) { await idb.set(RECIPE_STORAGE_KEY, d.recipes); showToastMsg("레시피 데이터 복원 완료"); } if (d.gears) { await idb.set(GEAR_STORAGE_KEY, d.gears); showToastMsg("기물 데이터 복원 완료"); } if (d.shops) { await idb.set(SHOP_STORAGE_KEY, d.shops); showToastMsg("로스터리 데이터 복원 완료"); } if (d.key) { await idb.set(`${STORAGE_KEY}_key`, d.key); setApiKey(d.key); } } catch { showToastMsg("파일 오류"); } }; r.readAsText(f); };
     const reset = async () => { if (confirm("모든 데이터가 삭제됩니다. 초기화하시겠습니까?")) { await idb.del(`${STORAGE_KEY}_data`); await idb.del(RECIPE_STORAGE_KEY); await idb.del(GEAR_STORAGE_KEY); await idb.del(SHOP_STORAGE_KEY); await idb.del(`${STORAGE_KEY}_key`); location.reload(); } };
 
@@ -219,7 +315,7 @@ export const SettingsTab = ({ active, apiKey, setApiKey, showToastMsg, theme, on
                         </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 mt-3">
-                        <button onClick={backup} className="py-3 bg-slate-100 dark:bg-slate-800 font-bold rounded-xl flex items-center justify-center gap-2"><Download size={18}/> <span className="text-xs">기기 백업 {getBackupTimeDiffStr()}</span></button>
+                        <button onClick={backup} disabled={isBackingUp} className="py-3 bg-slate-100 dark:bg-slate-800 font-bold rounded-xl flex items-center justify-center gap-2 disabled:opacity-50">{isBackingUp ? <RefreshCw className="animate-spin" size={18}/> : <Download size={18}/>} <span className="text-xs">{isBackingUp ? '백업 중...' : `기기 백업 ${getBackupTimeDiffStr()}`}</span></button>
                         <div className="relative"><input type="file" onChange={restore} className="hidden" id="rFile" accept=".json" /><label htmlFor="rFile" className="w-full h-full py-3 bg-slate-100 dark:bg-slate-800 font-bold rounded-xl flex items-center justify-center gap-2 cursor-pointer"><Upload size={18}/> <span className="text-xs">기기 복원</span></label></div>
                     </div>
                     <button onClick={reset} className="w-full py-4 text-red-500 font-bold bg-red-50 dark:bg-red-900/20 rounded-2xl mt-4 flex items-center justify-center gap-2"><Trash2 size={18}/> 초기화</button>

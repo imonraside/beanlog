@@ -36,6 +36,12 @@ export const BeanDetailView = ({
     const [draftRemaining, setDraftRemaining] = useState(null);
     const draftRemainingRef = useRef(null);
     const saveTimerRef = useRef(null);
+    const beansRef = useRef(beans);
+    const savingRef = useRef(null);
+
+    useEffect(() => {
+        beansRef.current = beans;
+    }, [beans]);
 
     useEffect(() => {
         return () => {
@@ -48,35 +54,64 @@ export const BeanDetailView = ({
         ? draftRemaining.value
         : persistedRemaining;
 
+    const clearDraftIfMatches = (pending) => {
+        const draft = draftRemainingRef.current;
+        if (draft && String(draft.beanId) === String(activeBean.id) && draft.value === pending) {
+            draftRemainingRef.current = null;
+            setDraftRemaining(null);
+        }
+    };
+
     const commitRemainingWeight = async (overrideVal) => {
         if (saveTimerRef.current) {
             clearTimeout(saveTimerRef.current);
             saveTimerRef.current = null;
         }
-        const pending = overrideVal !== undefined ? overrideVal : draftRemainingRef.current;
+        const draft = draftRemainingRef.current;
+        const draftValue = (draft && String(draft.beanId) === String(activeBean.id)) ? draft.value : null;
+        const pending = draftValue !== null ? draftValue : overrideVal;
         if (pending === null || pending === undefined) return;
-        draftRemainingRef.current = null;
-        setDraftRemaining(null);
+        // 같은 값의 중복 커밋(pointerup/blur 등 연속 발화) 방지
+        if (savingRef.current === pending) return;
+
+        const targetBean = beansRef.current.find(b => String(b.id) === String(activeBean.id));
+        if (!targetBean) {
+            clearDraftIfMatches(pending);
+            return;
+        }
 
         const isFinished = pending === 0;
-        const currentSaved = activeBean.remainingWeight !== undefined ? Number(activeBean.remainingWeight) : Number(activeBean.weight);
-        if (pending === currentSaved && activeBean.isFinished === isFinished) return;
+        const currentSaved = targetBean.remainingWeight !== undefined ? Number(targetBean.remainingWeight) : Number(targetBean.weight);
+        if (pending === currentSaved && targetBean.isFinished === isFinished) {
+            clearDraftIfMatches(pending);
+            return;
+        }
 
-        const updatedBeans = beans.map(b =>
-            String(b.id) === String(activeBean.id)
+        const updatedBeans = beansRef.current.map(b =>
+            String(b.id) === String(targetBean.id)
                 ? { ...b, remainingWeight: pending, isFinished }
                 : b
         );
-        if (await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) {
-            setBeans(updatedBeans);
-        } else {
-            showToastMsg?.("저장에 실패했습니다.");
+        savingRef.current = pending;
+        try {
+            if (await idb.set(`${STORAGE_KEY}_data`, updatedBeans)) {
+                setBeans(updatedBeans);
+                // 부모 상태가 새 값을 반영한 뒤에만 드래프트 해제.
+                // 대기 중 더 움직였다면 새 드래프트는 보존된다.
+                clearDraftIfMatches(pending);
+            } else {
+                // 실패 시에만 롤백
+                clearDraftIfMatches(pending);
+                showToastMsg?.("저장에 실패했습니다.");
+            }
+        } finally {
+            if (savingRef.current === pending) savingRef.current = null;
         }
     };
 
     const handleRemainingChange = (e) => {
         const remaining = parseInt(e.target.value, 10);
-        draftRemainingRef.current = remaining;
+        draftRemainingRef.current = { beanId: activeBean.id, value: remaining };
         setDraftRemaining({ beanId: activeBean.id, value: remaining });
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(() => {
@@ -87,10 +122,11 @@ export const BeanDetailView = ({
     return (
         <div className="flex flex-col h-full bg-white dark:bg-slate-900">
             <header className="p-4 pt-4 border-b dark:border-slate-800 flex justify-between items-center sticky top-0 z-10 bg-white dark:bg-slate-900">
-                <button onClick={() => { commitRemainingWeight(); goBack(); }} className="p-2"><ChevronLeft/></button>
+                <button onClick={async () => { await commitRemainingWeight(); goBack(); }} className="p-2"><ChevronLeft/></button>
                 <span className="font-bold text-xs uppercase tracking-widest text-slate-400">Detail</span>
                 <button onClick={() => {
-                    const pending = draftRemainingRef.current;
+                    const draft = draftRemainingRef.current;
+                    const pending = (draft && String(draft.beanId) === String(activeBean.id)) ? draft.value : null;
                     if (pending !== null && pending !== undefined) {
                         commitRemainingWeight(pending);
                         setBeanForm({ ...activeBean, remainingWeight: pending, isFinished: pending === 0 });
@@ -242,8 +278,6 @@ export const BeanDetailView = ({
                                 value={displayedRemaining}
                                 onChange={handleRemainingChange}
                                 onPointerUp={() => commitRemainingWeight()}
-                                onTouchEnd={() => commitRemainingWeight()}
-                                onMouseUp={() => commitRemainingWeight()}
                                 onKeyUp={() => commitRemainingWeight()}
                                 onBlur={() => commitRemainingWeight()}
                                 className="w-full accent-amber-600 h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer"

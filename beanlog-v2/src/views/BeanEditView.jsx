@@ -2,6 +2,7 @@ import React from 'react';
 import { 
     ChevronLeft, Camera, FileText, CheckCircle2, RefreshCw, Zap, X, ShoppingBag, Palette, Trash2
 } from 'lucide-react';
+import { formatTime } from '../utils';
 
 export const BeanEditView = ({
     beanForm,
@@ -10,6 +11,7 @@ export const BeanEditView = ({
     onSelectFile,
     runOCR,
     isProcessing,
+    ocrElapsedSec,
     isSaving,
     handleSaveBean,
     goBack,
@@ -67,7 +69,7 @@ export const BeanEditView = ({
                 
                 <button onClick={runOCR} disabled={isProcessing} className="w-full py-3 bg-blue-100 dark:bg-blue-900/40 text-blue-900 dark:text-blue-300 font-bold rounded-2xl flex items-center justify-center gap-2">
                     {isProcessing ? <RefreshCw className="animate-spin" size={16}/> : <Zap size={16}/>} 
-                    {isProcessing ? "분석 중..." : "AI 정보 자동 입력"}
+                    {isProcessing ? <span>분석 중... <span className="tabular-nums opacity-70">{formatTime(ocrElapsedSec || 0)}</span></span> : "AI 정보 자동 입력"}
                 </button>
                 
                 <div className="space-y-4">

@@ -66,6 +66,7 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
     const [showAddMenu, setShowAddMenu] = useState(false);
     const [beanMenuIdx, setBeanMenuIdx] = useState(null);
     const [isProcessing, setIsProcessing] = useState(false);
+    const [ocrElapsedSec, setOcrElapsedSec] = useState(0);
     const [isSaving, setIsSaving] = useState(false);
     const [toast, setToast] = useState(null);
     const [showFlavorPicker, setShowFlavorPicker] = useState(false);
@@ -98,6 +99,7 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
     const beanMemoRef = useRef(null);
     const mainRef = useRef(null);
     const scrollMap = useRef({});
+    const ocrStartedAtRef = useRef(null);
 
     // ── Blend Info Helpers ────────────────────────────────────
     const addBlendInfo = () => setBeanForm(prev => ({ 
@@ -441,10 +443,21 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
         setCropImage(null); 
     };
 
+    // ── OCR 경과 시간 ─────────────────────────────────────────
+    useEffect(() => {
+        if (!isProcessing) { setOcrElapsedSec(0); return; }
+        if (!ocrStartedAtRef.current) ocrStartedAtRef.current = Date.now();
+        const updateElapsed = () => setOcrElapsedSec(Math.floor((Date.now() - ocrStartedAtRef.current) / 1000));
+        updateElapsed();
+        const timer = setInterval(updateElapsed, 250);
+        return () => clearInterval(timer);
+    }, [isProcessing]);
+
     // ── OCR ───────────────────────────────────────────────────
     const runOCR = async () => {
         if (!tempOcrImage) return showToastMsg("분석할 사진을 등록해주세요."); 
         if (!globalApiKey) return showToastMsg("설정 탭에서 API 키를 입력해주세요."); 
+        ocrStartedAtRef.current = Date.now();
         setIsProcessing(true);
         
         try {
@@ -1026,6 +1039,7 @@ export const BeansTab = ({ active, globalApiKey, navProps, onNavConsumed, navKey
                     onSelectFile={onSelectFile}
                     runOCR={runOCR}
                     isProcessing={isProcessing}
+                    ocrElapsedSec={ocrElapsedSec}
                     isSaving={isSaving}
                     handleSaveBean={handleSaveBean}
                     goBack={goBack}
