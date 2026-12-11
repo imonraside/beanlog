@@ -23,3 +23,6 @@ beanlog-v2/dist/
 .vscode/
 .idea/
 Thumbs.db
+
+# GitHub Actions 배포 조립 폴더 (CI에서만 생성)
+_site/
